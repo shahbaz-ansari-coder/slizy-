@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Slizy - Floppy Bird Game</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        body {
+            margin: 0;
+            text-align: center;
+            font-family: 'Press Start 2P', cursive;
+            user-select: none;
+            background: #70c5ce;
+            padding: 20px 0;
+        }
+        
+        header {
+            margin: 0 auto;
+            width: 431px;
+        }
+        
+        h1 {
+            background: url("https://i.ibb.co/Q9yv5Jk/flappy-bird-set.png") 0% 340px;
+            padding: 1.2rem 0;
+            margin: 0;
+            color: transparent;
+        }
+        
+        .score-container {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 6px;
+            background: #5EE270;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        #canvas {
+            border: 3px solid #333;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+        
+        .developer-credit {
+            margin-top: 15px;
+            font-size: 10px;
+            color: #333;
+            opacity: 0.8;
+        }
+        
+        /* Game Over Modal */
+        .game-over-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+        }
+        
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #5EE270;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            border: 4px solid #333;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+        }
+        
+        .modal-title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        
+        .modal-score {
+            font-size: 16px;
+            color: #333;
+            margin: 10px 0;
+        }
+        
+        .play-again-btn {
+            background: #333;
+            color: #5EE270;
+            border: none;
+            padding: 15px 25px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.2s;
+        }
+        
+        .play-again-btn:hover {
+            background: #555;
+            transform: scale(1.05);
+        }
+        
+        .instructions {
+            margin-top: 15px;
+            font-size: 10px;
+            color: #333;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Slizy</h1>
+        <div class="score-container">
+            <div id="bestScore">Best: 0</div>
+            <div id="currentScore">Current: 0</div>
+        </div>
+    </header>
+    
+    <canvas id="canvas" width="431" height="768"></canvas>
+    
+    <div class="developer-credit">
+        Developed by Shahbaz Ansari
+    </div>
+    
+    <div class="instructions">
+        Click anywhere to jump • Easy mode enabled for better gameplay
+    </div>
+    
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="game-over-modal">
+        <div class="modal-content">
+            <div class="modal-title">Game Over!</div>
+            <div id="finalScore" class="modal-score">Score: 0</div>
+            <div id="bestScoreModal" class="modal-score">Best: 0</div>
+            <button id="playAgainBtn" class="play-again-btn">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        img.src = "https://i.ibb.co/Q9yv5Jk/flappy-bird-set.png";
+
+        let gamePlaying = false;
+        const gravity = .3; // Reduced from .5 for easier control
+        const speed = 5.5; // Slightly reduced speed
+        const size = [51, 36];
+        const jump = -9; // Reduced from -11.5 for gentler jumps
+        const cTenth = (canvas.width / 10);
+
+        let index = 0,
+            bestScore = parseInt(localStorage.getItem('slizybest')) || 0, // Added localStorage for persistent best score
+            flight, 
+            flyHeight, 
+            currentScore, 
+            pipes;
+
+        const pipeWidth = 78;
+        const pipeGap = 300; // Increased from 270
+        const pipeLoc = () => (Math.random() * ((canvas.height - (pipeGap + pipeWidth)) - pipeWidth)) + pipeWidth;
+
+        const setup = () => {
+            currentScore = 0;
+            flight = jump;
+            flyHeight = (canvas.height / 2) - (size[1] / 2);
+            pipes = Array(3).fill().map((a, i) => [canvas.width + (i * (pipeGap + pipeWidth)), pipeLoc()]);
+        }
+
+        const showGameOver = () => {
+            document.getElementById('finalScore').textContent = `Score: ${currentScore}`;
+            document.getElementById('bestScoreModal').textContent = `Best: ${bestScore}`;
+            document.getElementById('gameOverModal').style.display = 'block';
+        }
+
+        const hideGameOver = () => {
+            document.getElementById('gameOverModal').style.display = 'none';
+        }
+
+        const render = () => {
+            index++;
+
+            // Background rendering
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height, -((index * (speed / 2)) % canvas.width) + canvas.width, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height, -(index * (speed / 2)) % canvas.width, 0, canvas.width, canvas.height);
+            
+            if (gamePlaying){
+                pipes.map(pipe => {
+                    pipe[0] -= speed;
+
+                    // Draw pipes
+                    ctx.drawImage(img, 432, 588 - pipe[1], pipeWidth, pipe[1], pipe[0], 0, pipeWidth, pipe[1]);
+                    ctx.drawImage(img, 432 + pipeWidth, 108, pipeWidth, canvas.height - pipe[1] + pipeGap, pipe[0], pipe[1] + pipeGap, pipeWidth, canvas.height - pipe[1] + pipeGap);
+
+                    // Score and new pipe generation
+                    if(pipe[0] <= -pipeWidth){
+                        currentScore++;
+                        bestScore = Math.max(bestScore, currentScore);
+                        localStorage.setItem('slizybest', bestScore.toString());
+                        pipes = [...pipes.slice(1), [pipes[pipes.length-1][0] + pipeGap + pipeWidth, pipeLoc()]];
+                    }
+                
+                    // Collision detection
+                    if ([
+                        pipe[0] <= cTenth + size[0], 
+                        pipe[0] + pipeWidth >= cTenth, 
+                        pipe[1] > flyHeight || pipe[1] + pipeGap < flyHeight + size[1]
+                    ].every(elem => elem)) {
+                        gamePlaying = false;
+                        setTimeout(showGameOver, 500);
+                        setup();
+                    }
+                })
+            }
+
+            // Draw bird
+            if (gamePlaying) {
+                ctx.drawImage(img, 432, Math.floor((index % 9) / 3) * size[1], ...size, cTenth, flyHeight, ...size);
+                flight += gravity;
+                flyHeight = Math.min(flyHeight + flight, canvas.height - size[1]);
+                
+                if (flyHeight >= canvas.height - size[1]) {
+                    gamePlaying = false;
+                    setTimeout(showGameOver, 500);
+                    setup();
+                }
+            } else {
+                ctx.drawImage(img, 432, Math.floor((index % 9) / 3) * size[1], ...size, ((canvas.width / 2) - size[0] / 2), flyHeight, ...size);
+                flyHeight = (canvas.height / 2) - (size[1] / 2);
+                
+                // Welcome text
+                ctx.fillStyle = '#333';
+                ctx.font = "bold 20px 'Press Start 2P'";
+                ctx.fillText(`Best: ${bestScore}`, 85, 245);
+                ctx.fillText('Click to Play', 90, 535);
+                ctx.fillText('SLIZY', 160, 300);
+            }
+
+            // Update score display
+            document.getElementById('bestScore').innerHTML = `Best: ${bestScore}`;
+            document.getElementById('currentScore').innerHTML = `Current: ${currentScore}`;
+
+            window.requestAnimationFrame(render);
+        }
+
+        document.getElementById('playAgainBtn').addEventListener('click', () => {
+            hideGameOver();
+            setup();
+            gamePlaying = true;
+        });
+
+        // Initialize game
+        setup();
+        img.onload = render;
+
+        // Game controls
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.game-over-modal')) {
+                if (!gamePlaying && !document.getElementById('gameOverModal').style.display.includes('block')) {
+                    gamePlaying = true;
+                }
+                if (gamePlaying) {
+                    flight = jump;
+                }
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+                if (!gamePlaying && !document.getElementById('gameOverModal').style.display.includes('block')) {
+                    gamePlaying = true;
+                }
+                if (gamePlaying) {
+                    flight = jump;
+                }
+            }
+        });
+    </script>
+</body>
+</html>
